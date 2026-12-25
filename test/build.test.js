@@ -3,10 +3,24 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { build } = require('../metarhia-build.js');
 
 const fixture = (name) => path.join(__dirname, name);
+
+const workspace = (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'builder-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+
+const writeProject = (dir, name, order) => {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name }));
+  fs.writeFileSync(path.join(dir, 'build.json'), JSON.stringify({ order }));
+};
 
 const assertBuildMatches = (fixtureName, mjsName) => {
   const dir = fixture(fixtureName);
@@ -15,6 +29,14 @@ const assertBuildMatches = (fixtureName, mjsName) => {
   build(dir);
   const actual = fs.readFileSync(outputFile, 'utf8');
   assert.equal(actual, expected);
+  execFileSync(process.execPath, ['--check', outputFile]);
+};
+
+const assertBuildFails = (fixtureName, message) => {
+  const dir = fixture(fixtureName);
+  assert.throws(() => build(dir), { message });
+  const outputFile = path.join(dir, `${fixtureName}.mjs`);
+  assert.equal(fs.existsSync(outputFile), false);
 };
 
 test('collection: single file, multi-export', () => {
@@ -37,14 +59,73 @@ test('circular: mutual require stripped', () => {
   assertBuildMatches('circular', 'circular.mjs');
 });
 
-test('import-npm: non-destructuring require stripped', () => {
-  assertBuildMatches('import-npm', 'import-npm.mjs');
+test('import-npm: reject an undeclared module object', () => {
+  assertBuildFails('import-npm', "import-npm.js: destructure require('metautil')");
 });
 
-test('import-node: Node built-in require stripped', () => {
-  assertBuildMatches('import-node', 'import-node.mjs');
+test('import-node: reject a Node module object', () => {
+  assertBuildFails('import-node', "import-node.js: destructure require('node:fs')");
+});
+
+test('reject late and unterminated imports before writing', (t) => {
+  const dir = workspace(t);
+  writeProject(dir, 'app', ['app.js']);
+  fs.mkdirSync(path.join(dir, 'lib'));
+  const file = path.join(dir, 'lib', 'app.js');
+  const first = "const { a } = require('./a.js');";
+  const last = "const { b } = require('./b.js')";
+  const late = `${first}\nconst keep = a;\n${last};`;
+  for (const source of [late, last, `${last}\nconst keep = b;`]) {
+    fs.writeFileSync(file, source);
+    assert.throws(() => build(dir), /app.js: put require/);
+    assert.equal(fs.existsSync(path.join(dir, 'app.mjs')), false);
+  }
+});
+
+test('build reads both manifests on each call', (t) => {
+  const dir = workspace(t);
+  fs.mkdirSync(path.join(dir, 'lib'));
+  const source = 'const a = 1;\nconst b = 2;\n';
+  fs.writeFileSync(path.join(dir, 'lib', 'data.js'), source);
+  const app = [
+    "const data = require('./data.js');",
+    'const { a } = data;',
+    'const { b } = data;',
+    'const sum = a + b;',
+    'module.exports = { sum };',
+  ];
+  fs.writeFileSync(path.join(dir, 'lib', 'app.js'), app.join('\n'));
+  writeProject(dir, 'first', ['data.js']);
+  build(dir);
+  writeProject(dir, 'second', ['data.js', 'app.js']);
+  build(dir);
+  const file = path.join(dir, 'second.mjs');
+  assert.match(fs.readFileSync(file, 'utf8'), /const sum = a \+ b;/);
+  execFileSync(process.execPath, ['--check', file]);
 });
 
 test('import-unknown: unknown file require stripped', () => {
   assertBuildMatches('import-unknown', 'import-unknown.mjs');
+});
+
+test('exports: only listed names exported, in listed order', () => {
+  assertBuildMatches('exports', 'exports.mjs');
+});
+
+test('exports-rename: renamed export listed by public name', () => {
+  assertBuildMatches('exports-rename', 'exports-rename.mjs');
+});
+
+test('exports-unknown: listed name no module exports is an error', () => {
+  assertBuildFails('exports-unknown', `No module exports 'missing'`);
+});
+
+test('exports-twice: name listed twice is an error', () => {
+  const message = `Name 'run' is listed twice in exports`;
+  assertBuildFails('exports-twice', message);
+});
+
+test('exports-conflict: different values under a listed name', () => {
+  const message = `Modules export different values as 'parse'`;
+  assertBuildFails('exports-conflict', message);
 });

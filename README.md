@@ -33,6 +33,11 @@ For **libraries** that ship a single bundled `.mjs` file.
    - `module.exports = { foo, bar };` — becomes `export { foo, bar };`
    - Multiline destructuring `require` is supported
 
+   Put all imports first and end each with a semicolon. For a local module
+   you may assign the result to a variable and immediately destructure it
+   in one or more declarations. The bundle shares the local names across
+   files. It does not provide a module object.
+
 3. Add to `package.json`:
 
 ```json
@@ -44,6 +49,22 @@ For **libraries** that ship a single bundled `.mjs` file.
 4. Run `npm run build`
 
 **Output:** `packagename.mjs` (from `package.json` name) with: import block, concatenated file bodies, and a combined `export { ... }` block.
+
+#### Public names
+
+By default the bundle exports every name that any module exports, helpers shared between modules included. To export only the public ones, list them in `build.json`:
+
+```json
+{
+  "order": ["error.js", "array.js", "async.js"],
+  "exports": ["DomainError", "sample", "timeout"]
+}
+```
+
+- The bundle exports exactly these names, in this order
+- Other names stay in the bundle as internal declarations, and all its modules can use them
+- List the public name of a renamed export: `module.exports = { parse: parseText };` with `"parse"` listed becomes `export { parseText as parse };`
+- The build fails and writes nothing if no module exports a listed name, a name is listed twice, or modules export different declarations under a listed name
 
 ### Link (symlink built packages)
 
