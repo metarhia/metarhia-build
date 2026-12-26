@@ -45,6 +45,22 @@ For **libraries** that ship a single bundled `.mjs` file.
 
 **Output:** `packagename.mjs` (from `package.json` name) with: import block, concatenated file bodies, and a combined `export { ... }` block.
 
+#### Public names
+
+By default the bundle exports every name that any module exports, helpers shared between modules included. To export only the public ones, list them in `build.json`:
+
+```json
+{
+  "order": ["error.js", "array.js", "async.js"],
+  "exports": ["DomainError", "sample", "timeout"]
+}
+```
+
+- The bundle exports exactly these names, in this order
+- Other names stay in the bundle as internal declarations, and all its modules can use them
+- List the public name of a renamed export: `module.exports = { parse: parseText };` with `"parse"` listed becomes `export { parseText as parse };`
+- The build fails and writes nothing if no module exports a listed name, a name is listed twice, or modules export different declarations under a listed name
+
 ### Link (symlink built packages)
 
 For **applications** that depend on metarhia-build packages. Scans `node_modules` for packages with `build.json`, finds their `.mjs` bundles, and creates symlinks for static serving.

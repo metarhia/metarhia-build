@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { between } = require('metautil');
 
+const COMMENTS = /\/\/.*|\/\*[\s\S]*?\*\//g;
+
 const isBuiltin = (p) => p.startsWith('node:');
 const isInternal = (p) => p.startsWith('.');
 const trim = (s) => s.trim();
@@ -45,6 +47,35 @@ const parseExports = (content) => {
   return { names, body };
 };
 
+const parseExport = (item) => {
+  const parts = item.replace(COMMENTS, '').split(':').map(trim);
+  const name = parts[0];
+  const local = parts[1] ?? name;
+  return { name, local };
+};
+
+const selectExports = (exportNames, publicNames) => {
+  const locals = new Map();
+  for (const item of exportNames) {
+    const { name, local } = parseExport(item);
+    const isConflict = locals.has(name) && locals.get(name) !== local;
+    if (isConflict && publicNames.includes(name)) {
+      throw new Error(`Modules export different values as '${name}'`);
+    }
+    locals.set(name, local);
+  }
+  const selected = new Map();
+  for (const name of publicNames) {
+    if (selected.has(name)) {
+      throw new Error(`Name '${name}' is listed twice in exports`);
+    }
+    const local = locals.get(name);
+    if (!local) throw new Error(`No module exports '${name}'`);
+    selected.set(name, local === name ? name : `${local} as ${name}`);
+  }
+  return [...selected.values()];
+};
+
 const processFile = (libDir, filename) => {
   const filePath = path.join(libDir, filename);
   let content = fs.readFileSync(filePath, 'utf8');
@@ -71,7 +102,7 @@ const processFile = (libDir, filename) => {
 const build = (cwd) => {
   const buildJsonPath = path.resolve(cwd, 'build.json');
   const packageJsonPath = path.resolve(cwd, 'package.json');
-  const { order } = require(buildJsonPath);
+  const { order, exports: publicNames } = require(buildJsonPath);
   const { name } = require(packageJsonPath);
   const packageName = name.split('/').pop();
   const outputFile = path.join(cwd, `${packageName}.mjs`);
@@ -97,7 +128,8 @@ const build = (cwd) => {
   for (const { filename, body } of processedFiles) {
     output += `// ${filename}\n\n${body}\n\n`;
   }
-  const exports = processedFiles.flatMap((f) => f.exportNames);
+  let exports = processedFiles.flatMap((f) => f.exportNames);
+  if (publicNames) exports = selectExports(exports, publicNames);
   if (exports.length > 0) {
     output += 'export {\n';
     for (const name of exports) output += `  ${name},\n`;

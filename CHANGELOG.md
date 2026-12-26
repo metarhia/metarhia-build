@@ -2,6 +2,10 @@
 
 ## [Unreleased][unreleased]
 
+- Add `exports` to `build.json`: list of names the bundle exports, other names stay internal; without it the bundle exports all names as before
+- Support renamed exports `{ name: local }` for names listed in `exports`
+- Add test cases: exports, exports-rename, exports-unknown, exports-twice, exports-conflict
+
 ## [0.0.3][] - 2026-03-17
 
 - Remove validation checks: circular dependencies, unknown files, Node built-ins, or non-destructuring `require`; builder only strips require lines and emits bundle

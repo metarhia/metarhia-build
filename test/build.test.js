@@ -17,6 +17,13 @@ const assertBuildMatches = (fixtureName, mjsName) => {
   assert.equal(actual, expected);
 };
 
+const assertBuildFails = (fixtureName, message) => {
+  const dir = fixture(fixtureName);
+  assert.throws(() => build(dir), { message });
+  const outputFile = path.join(dir, `${fixtureName}.mjs`);
+  assert.equal(fs.existsSync(outputFile), false);
+};
+
 test('collection: single file, multi-export', () => {
   assertBuildMatches('collection', 'collection.mjs');
 });
@@ -47,4 +54,26 @@ test('import-node: Node built-in require stripped', () => {
 
 test('import-unknown: unknown file require stripped', () => {
   assertBuildMatches('import-unknown', 'import-unknown.mjs');
+});
+
+test('exports: only listed names exported, in listed order', () => {
+  assertBuildMatches('exports', 'exports.mjs');
+});
+
+test('exports-rename: renamed export listed by public name', () => {
+  assertBuildMatches('exports-rename', 'exports-rename.mjs');
+});
+
+test('exports-unknown: listed name no module exports is an error', () => {
+  assertBuildFails('exports-unknown', `No module exports 'missing'`);
+});
+
+test('exports-twice: name listed twice is an error', () => {
+  const message = `Name 'run' is listed twice in exports`;
+  assertBuildFails('exports-twice', message);
+});
+
+test('exports-conflict: different values under a listed name', () => {
+  const message = `Modules export different values as 'parse'`;
+  assertBuildFails('exports-conflict', message);
 });
