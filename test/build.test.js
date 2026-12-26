@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { build } = require('../metarhia-build.js');
+const { build, link } = require('../metarhia-build.js');
 
 const fixture = (name) => path.join(__dirname, name);
 
@@ -20,6 +20,14 @@ const writeProject = (dir, name, order) => {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name }));
   fs.writeFileSync(path.join(dir, 'build.json'), JSON.stringify({ order }));
+};
+
+const addPackage = (dir, name) => {
+  const root = path.join(dir, 'node_modules', name);
+  writeProject(root, name, []);
+  const source = path.join(root, `${path.basename(name)}.mjs`);
+  fs.writeFileSync(source, '');
+  return source;
 };
 
 const assertBuildMatches = (fixtureName, mjsName) => {
@@ -102,6 +110,37 @@ test('build reads both manifests on each call', (t) => {
   const file = path.join(dir, 'second.mjs');
   assert.match(fs.readFileSync(file, 'utf8'), /const sum = a \+ b;/);
   execFileSync(process.execPath, ['--check', file]);
+});
+
+test('link checks all targets before replacing any', (t) => {
+  const dir = workspace(t);
+  addPackage(dir, 'a');
+  addPackage(dir, 'b');
+  const target = path.join(dir, 'static');
+  fs.mkdirSync(target);
+  const file = path.join(target, 'b.js');
+  fs.writeFileSync(file, 'local');
+  assert.throws(() => link(dir, target), /Refusing to replace/);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'local');
+  assert.deepEqual(fs.readdirSync(target), ['b.js']);
+});
+
+test('link rejects packages that share a basename', (t) => {
+  const dir = workspace(t);
+  addPackage(dir, '@one/sample');
+  addPackage(dir, '@two/sample');
+  assert.throws(() => link(dir, 'static'), /Duplicate link: sample.js/);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'static')), []);
+});
+
+test('link replaces stale and broken symlinks', (t) => {
+  const dir = workspace(t);
+  const source = addPackage(dir, '@one/sample');
+  const file = path.join(dir, 'sample.js');
+  fs.symlinkSync(path.join(dir, 'missing'), file);
+  link(dir, '.');
+  link(dir, '.');
+  assert.equal(fs.readlinkSync(file), source);
 });
 
 test('import-unknown: unknown file require stripped', () => {

@@ -7,6 +7,7 @@
 - Add test cases: exports, exports-rename, exports-unknown, exports-twice, exports-conflict
 - Imports come first in a module and end with a semicolon. A later `require` fails the build, before it could drop declarations from the bundle
 - Support a local module assigned to a variable and destructured right after it
+- `link` checks all targets before it changes any. It replaces symbolic links only and refuses files, directories and two packages with the same link name
 
 ## [0.0.3][] - 2026-03-17
 

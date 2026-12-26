@@ -183,6 +183,7 @@ const link = (cwd, targetPath) => {
       packageDirs.push(full);
     }
   }
+  const targets = new Map();
   for (const pkgDir of packageDirs) {
     const buildJsonPath = path.join(pkgDir, 'build.json');
     if (!fs.existsSync(buildJsonPath)) continue;
@@ -201,10 +202,18 @@ const link = (cwd, targetPath) => {
       continue;
     }
     const linkName = `${packageName}.js`;
+    if (targets.has(linkName)) throw new Error(`Duplicate link: ${linkName}`);
     const linkPath = path.join(targetDir, linkName);
-    if (fs.existsSync(linkPath)) fs.unlinkSync(linkPath);
-    const absoluteSource = path.resolve(sourceFile);
-    fs.symlinkSync(absoluteSource, linkPath);
+    const stat = fs.lstatSync(linkPath, { throwIfNoEntry: false });
+    if (stat && !stat.isSymbolicLink()) {
+      throw new Error(`Refusing to replace ${linkPath}`);
+    }
+    targets.set(linkName, { sourceFile, linkPath, replace: !!stat });
+  }
+  for (const linkName of targets.keys()) {
+    const { sourceFile, linkPath, replace } = targets.get(linkName);
+    if (replace) fs.unlinkSync(linkPath);
+    fs.symlinkSync(path.resolve(sourceFile), linkPath);
     const relativeSource = path.relative(cwd, sourceFile);
     console.log(`Linked: ${linkName} -> ${relativeSource}`);
   }

@@ -88,6 +88,10 @@ By default, symlinks go to `./application/static`. Custom path: `npm run link ./
 
 Each built package’s `packagename.mjs` is symlinked as `packagename.js` in the target directory. Packages without a built `.mjs` are skipped.
 
+Before changing any links, the builder checks for duplicate target names
+and existing files or directories. Any of these stops the command. Existing
+symbolic links, including broken links, can be replaced.
+
 ## License
 
 Copyright (c) 2025–2026 [Metarhia contributors](https://github.com/metarhia/metarhia-build/graphs/contributors).  
