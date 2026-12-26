@@ -42,6 +42,6 @@
     "prettier": "^3.8.1"
   },
   "dependencies": {
-    "metautil": "^5.5.0"
+    "metautil": "git+https://github.com/metarhia/metautil.git#shared-utilities"
   }
 }
