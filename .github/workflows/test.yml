@@ -27,5 +27,6 @@ jobs:
           key: ${{ runner.os }}-node-${{ hashFiles('**/package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-node-
-      - run: npm ci
+      # Keep Git enabled across the npm versions until Metautil is released.
+      - run: npm ci --allow-git=all
       - run: npm test

@@ -15,6 +15,9 @@ npm install --save-dev metarhia-build
 
 The `metarhia-build` CLI is available in the project (e.g. `npx metarhia-build` or via npm scripts).
 
+Until Metautil 6 is published, the package takes it from GitHub. In a
+checkout run `npm ci --allow-git=all`, followed by `npm test`.
+
 ## Modes
 
 ### Build (bundle library)
